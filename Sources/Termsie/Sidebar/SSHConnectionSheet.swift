@@ -1,4 +1,5 @@
 import AppKit
+import TermsieCore
 
 /// Edits where an SSH terminal connects and the credentials it logs in with, for a new SSH
 /// terminal or an existing one.
