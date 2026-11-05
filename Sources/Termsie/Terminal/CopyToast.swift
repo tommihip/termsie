@@ -1,4 +1,5 @@
 import AppKit
+import TermsieCore
 
 /// A short confirmation shown over a terminal when something is copied out of it — or when there
 /// was nothing to copy.

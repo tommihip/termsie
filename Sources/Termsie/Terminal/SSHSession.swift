@@ -1,5 +1,6 @@
 import Foundation
 import Darwin
+import TermsieCore
 
 /// Turns an `SSHConnection` into the `ssh` process a terminal runs.
 ///
@@ -90,37 +91,14 @@ enum SSHLaunch {
         return .success(plan)
     }
 
-    /// What the server runs instead of a bare login shell, or nil when there is nothing to do.
-    ///
-    /// The server hands this line to the user's login shell, which may be fish or anything
-    /// else, so the real script runs under `sh`. Commands are chained with `&&`, so one that
-    /// fails or is interrupted with Ctrl-C stops the rest, as the local shim does; the INT trap
-    /// keeps that Ctrl-C from ending the connection, and the login shell always follows.
+    /// What the server runs instead of a bare login shell; shared with Windows in TermsieCore.
     static func remoteCommand(commands: [String], directory: String?) -> String? {
-        var steps: [String] = []
-        if let dir = directory?.trimmingCharacters(in: .whitespaces), !dir.isEmpty {
-            let target: String
-            if dir == "~" {
-                target = "\"$HOME\""
-            } else if dir.hasPrefix("~/") {
-                target = "\"$HOME\"/" + shellQuote(String(dir.dropFirst(2)))
-            } else {
-                target = shellQuote(dir)
-            }
-            steps.append("cd -- \(target) || printf '\\033[33m[remote folder %s not found]\\033[0m\\n' \(shellQuote(dir))")
-        }
-        let runnable = commands.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        if !runnable.isEmpty {
-            steps.append("trap : INT; { " + runnable.joined(separator: " && ") + "; }; trap - INT")
-        }
-        guard !steps.isEmpty else { return nil }
-        let script = steps.joined(separator: "; ") + "; exec \"${SHELL:-/bin/sh}\" -l"
-        return "exec /bin/sh -c " + shellQuote(script)
+        SSHConnection.remoteCommand(commands: commands, directory: directory)
     }
 
     /// Single-quotes a string for a POSIX shell.
     static func shellQuote(_ s: String) -> String {
-        "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        SSHConnection.shellQuote(s)
     }
 
     // MARK: Private folder
