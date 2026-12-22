@@ -55,6 +55,7 @@ padding and line-wrapping overrides, and a config file that reloads the moment y
 
 - macOS 14 or later (developed on macOS 26)
 - Xcode command line tools with Swift 5.9+, to build from source
+  (with Xcode 27, also the Metal toolchain: `xcodebuild -downloadComponent MetalToolchain`)
 
 ## Install
 

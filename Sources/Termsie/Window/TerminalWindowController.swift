@@ -51,10 +51,13 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, NSMe
         window.tabbingIdentifier = "TermsieWindow"
         window.minSize = NSSize(width: 520, height: 300)
         window.appearance = NSAppearance(named: .darkAqua)
-        // Both are required for SwiftTerm's translucent background and the blurred backdrop to
-        // composite at all; an opaque window silently paints over them.
+        // SwiftTerm's translucent background and the blurred backdrop need a non-opaque window.
         window.isOpaque = !config.blurBackground
-        window.backgroundColor = config.blurBackground ? .clear : NSColor.hex(config.colors.background)
+        // Never clear, even with the blur on. The behind-window blur views replace this colour
+        // wherever they are, which is all of the content, but nothing covers the title bar: recent
+        // macOS draws no material of its own there, so a clear window leaves a hole and its shadow
+        // is traced around whatever pokes into it.
+        window.backgroundColor = NSColor.hex(config.colors.background).withAlphaComponent(1)
         window.isReleasedWhenClosed = false
         window.collectionBehavior.insert(.fullScreenPrimary)
         // Cursor rects cannot express "the terminal in front owns this point", which is exactly
@@ -405,7 +408,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, NSMe
         let config = ConfigStore.shared.config
         headersVisible = config.showPaneHeaders
         window?.isOpaque = !config.blurBackground
-        window?.backgroundColor = config.blurBackground ? .clear : NSColor.hex(config.colors.background)
+        window?.backgroundColor = NSColor.hex(config.colors.background).withAlphaComponent(1)
         container.applyConfig()
         for pane in registry.livePanes {
             pane.applyConfig(config)

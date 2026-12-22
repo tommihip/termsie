@@ -1,20 +1,15 @@
-Termsie 0.9.1 — universal, signed with a Developer ID and notarised by Apple.
+Termsie 0.9.2 — universal, signed with a Developer ID and notarised by Apple.
 
 ## What's fixed
 
-- **Sharp text on Retina displays with line wrapping off.** A terminal with wrapping off is
-  as wide as all of its columns, and with a large *Columns when lines are not wrapped*
-  setting that could be more than the graphics card can draw at 2×, so text on a MacBook's
-  built-in display turned into an unreadable blur while external 1× displays looked fine.
-  Such a terminal now gets as many columns as can be drawn sharply — about 1000 at 13 pt on
-  a Retina display, twice that on a 1× one — and adjusts when the window moves between
-  displays.
-
-## What's new
-
-- **New SSH terminals from the terminal list.** The **New Terminal** button at the bottom of
-  the list now opens a small menu: **New Terminal** or **New SSH Terminal…**. ⌘D and ⇧⌘N work
-  as before.
+- **Terminals can no longer be dragged out of reach.** A terminal could be dropped with its top
+  bar above the visible area, or outside the window entirely, and only resizing the window brought
+  it back. Its top bar now always stays where you can grab it. You can still park a terminal
+  partly off the sides or the bottom.
+- **The window's title bar is solid again.** On recent macOS versions it had turned see-through,
+  with stray shadows and outlines, and terminals could be drawn over it. The blur behind the
+  terminals and the sidebar is unchanged.
+- **Rolled-up terminals stay rolled up when dragged**, instead of stretching.
 
 **Install:** download the `.dmg` below and drag Termsie to your Applications folder, or
 

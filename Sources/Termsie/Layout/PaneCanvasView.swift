@@ -27,6 +27,9 @@ final class PaneCanvasView: NSView {
         super.init(frame: frame)
         wantsLayer = true
         autoresizesSubviews = true
+        // Views no longer clip by default, and a terminal hanging off an edge would otherwise be
+        // drawn over the title bar and the sidebar.
+        clipsToBounds = true
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -152,12 +155,48 @@ final class PaneCanvasView: NSView {
         var r = f
         r.size.width = min(max(r.width, 0.05), 1)
         r.size.height = min(max(r.height, 0.05), 1)
-        r.origin.x = min(max(r.minX, -0.5), 1 - 0.05)
-        r.origin.y = min(max(r.minY, 0), 1 - 0.05)
+        // Only a sanity bound. `reachable` decides in pixels how far off the canvas is too far, and
+        // a tighter limit here would store a different place from the one the user dropped it in.
+        r.origin.x = min(max(r.minX, -1), 1)
+        r.origin.y = min(max(r.minY, 0), 1)
         return r
     }
 
-    func rect(for fraction: NSRect) -> NSRect {
+    /// Moves a frame just far enough that its header can still be grabbed: never above the canvas,
+    /// and never more than `keepVisible` short of leaving through any other side.
+    private func reachable(_ frame: NSRect) -> NSRect {
+        let c = bounds
+        let keep = PaneChrome.keepVisible
+        var r = frame
+        r.origin.x = min(max(r.minX, c.minX - max(0, r.width - keep)), max(c.minX, c.maxX - keep))
+        r.origin.y = min(max(r.minY, c.minY), max(c.minY, c.maxY - min(keep, r.height)))
+        return r
+    }
+
+    /// The same guarantee for a resize, moving only the edges being dragged.
+    private func reachable(_ frame: NSRect, resizing zone: ChromeZone) -> NSRect {
+        let c = bounds
+        let keep = PaneChrome.keepVisible
+        var r = frame
+        if zone.resizesLeft {
+            let x = min(r.minX, max(c.minX, c.maxX - keep))
+            r.size.width = r.maxX - x
+            r.origin.x = x
+        }
+        if zone.resizesRight {
+            r.size.width = max(r.width, c.minX + keep - r.minX)
+        }
+        if zone.resizesTop {
+            let y = min(max(r.minY, c.minY), max(c.minY, c.maxY - keep))
+            r.size.height = r.maxY - y
+            r.origin.y = y
+        }
+        return r
+    }
+
+    /// `collapsedHeight` replaces the height of a rolled-up terminal, which may sit lower than a
+    /// full-size one because all of it is header.
+    func rect(for fraction: NSRect, collapsedHeight: CGFloat? = nil) -> NSRect {
         let c = bounds
         var r = NSRect(x: c.minX + fraction.minX * c.width,
                        y: c.minY + fraction.minY * c.height,
@@ -165,10 +204,10 @@ final class PaneCanvasView: NSView {
                        height: fraction.height * c.height)
         r.size.width = min(max(r.width, PaneChrome.minSize.width), max(c.width, PaneChrome.minSize.width))
         r.size.height = min(max(r.height, PaneChrome.minSize.height), max(c.height, PaneChrome.minSize.height))
-        let keep = PaneChrome.keepVisible
-        r.origin.x = min(max(r.minX, c.minX - max(0, r.width - keep)), max(c.minX, c.maxX - keep))
-        r.origin.y = min(max(r.minY, c.minY), max(c.minY, c.maxY - min(keep, r.height)))
-        return r.integral
+        if let collapsedHeight { r.size.height = collapsedHeight }
+        var out = reachable(r).integral
+        if let collapsedHeight { out.size.height = collapsedHeight }
+        return out
     }
 
     func fraction(for rect: NSRect) -> NSRect {
@@ -184,10 +223,9 @@ final class PaneCanvasView: NSView {
     func applyFractions() {
         guard bounds.width > 0, bounds.height > 0 else { return }
         for pane in panes {
-            var r = rect(for: pane.layoutFraction)
             // A rolled-up terminal keeps its stored fraction untouched, so expanding restores the
             // exact size it had before.
-            if pane.isCollapsed { r.size.height = pane.collapsedHeight }
+            let r = rect(for: pane.layoutFraction, collapsedHeight: pane.isCollapsed ? pane.collapsedHeight : nil)
             if pane.frame != r { pane.frame = r }
         }
     }
@@ -235,11 +273,9 @@ final class PaneCanvasView: NSView {
         guard bounds.width > 0, bounds.height > 0 else { return }
         for pane in panes {
             var r = pane.frame
-            // Terminals keep their size, but a shrinking window must not leave one unreachable.
-            let keep = PaneChrome.keepVisible
-            r.origin.x = min(max(r.minX, bounds.minX - max(0, r.width - keep)), max(bounds.minX, bounds.maxX - keep))
-            r.origin.y = min(max(r.minY, bounds.minY), max(bounds.minY, bounds.maxY - min(keep, r.height)))
             if pane.isCollapsed { r.size.height = pane.collapsedHeight }
+            // Terminals keep their size, but a shrinking window must not leave one unreachable.
+            r = reachable(r)
             if pane.frame != r { pane.frame = r }
             var f = fraction(for: pane.frame)
             if pane.isCollapsed { f.size.height = pane.layoutFraction.height }
@@ -249,10 +285,15 @@ final class PaneCanvasView: NSView {
 
     // MARK: Snapping
 
+    /// Where a drag actually puts a terminal: snapped if asked for, and always still reachable.
+    func resolve(_ proposed: NSRect, for pane: TerminalPane, zone: ChromeZone, snapping: Bool) -> NSRect {
+        let r = snapping ? snapped(proposed, for: pane, zone: zone) : proposed
+        return zone == .move ? reachable(r) : reachable(r, resizing: zone)
+    }
+
     /// Snap targets are recomputed from the raw proposed frame on every event, so stickiness comes
     /// out naturally with no hysteresis state to keep straight.
-    func resolve(_ proposed: NSRect, for pane: TerminalPane, zone: ChromeZone, snapping: Bool) -> NSRect {
-        guard snapping else { return proposed }
+    private func snapped(_ proposed: NSRect, for pane: TerminalPane, zone: ChromeZone) -> NSRect {
         let t = PaneChrome.snapThreshold
         var r = proposed
 
@@ -300,6 +341,8 @@ final class PaneCanvasView: NSView {
             else if zone.resizesTop { r.size.height -= dy; r.origin.y += dy }
             else if zone.resizesBottom { r.size.height += dy }
         }
+        // A move keeps the size it has: a rolled-up terminal is shorter than the minimum.
+        guard zone != .move else { return r }
         r.size.width = max(r.width, PaneChrome.minSize.width)
         r.size.height = max(r.height, PaneChrome.minSize.height)
         return r

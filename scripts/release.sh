@@ -155,25 +155,30 @@ if [ -n "$NEW_VERSION" ]; then
 fi
 
 # ---------------------------------------------------------------- build (universal)
-# `swift build --arch arm64 --arch x86_64` routes through XCBuild, which cannot
-# resolve SwiftTerm's build-info plugin. Build each slice with the native
-# SwiftPM driver instead and lipo them together.
+# Each slice is built on its own and joined with lipo. They need separate scratch folders:
+# SwiftPM's default build system (Xcode 27) writes every triple to the same products folder, so
+# the second build would overwrite the first.
 say "Building universal binary ($VERSION)"
 rm -rf "$DIST"
 mkdir -p "$DIST"
 
-for triple in arm64-apple-macosx14.0 x86_64-apple-macosx14.0; do
-  echo "  ${triple%%-*}"
-  swift build -c release --triple "$triple"
+slice() { # slice <arch> [extra swift build flags...]
+  local arch=$1; shift
+  swift build -c release --triple "$arch-apple-macosx14.0" --scratch-path "$ROOT/.build/release-$arch" "$@"
+}
+for arch in arm64 x86_64; do
+  echo "  $arch"
+  slice "$arch"
 done
 
-ARM_BIN="$(swift build -c release --triple arm64-apple-macosx14.0 --show-bin-path)"
-X86_BIN="$(swift build -c release --triple x86_64-apple-macosx14.0 --show-bin-path)"
+ARM_BIN="$(slice arm64 --show-bin-path)"
+X86_BIN="$(slice x86_64 --show-bin-path)"
 
 say "Assembling $APP_NAME.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 lipo -create -output "$APP/Contents/MacOS/$APP_NAME" \
   "$ARM_BIN/$APP_NAME" "$X86_BIN/$APP_NAME"
+"$ROOT/scripts/stamp-sdk.sh" "$APP/Contents/MacOS/$APP_NAME"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 [ -f "$ROOT/Resources/AppIcon.icns" ] && cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/"
 

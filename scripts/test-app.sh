@@ -104,6 +104,26 @@ else bad "large drag did not move"; fi
 if [[ "${frames[3]}" != "${frames[4]}" ]]; then ok "resizing changes the size"
 else bad "resize had no effect"; fi
 
+print "\n== a terminal can never be dragged out of reach"
+fix=$ROOT/reach; mkdir -p $fix
+# Every direction, far past the edge. frame is where it was dropped; resizeWindow re-derives it from
+# the stored fraction, so an unchanged frame afterwards means the two agree.
+out=$(run $fix "wait,resize:-300x-300,move:0x-5000,frames,move:5000x0,frames,move:-9000x0,frames,move:0x5000,frames,resizeWindow:1280x700,resizeWindow:1280x832,frames" --cwd $HOME)
+reach=(${(f)"$(print -r -- "$out" | grep 'frame: #1' | sed -nE 's/.* frame=\{\{(-?[0-9]+), (-?[0-9]+)\}, \{([0-9]+), ([0-9]+)\}\}.*/\1 \2 \3 \4/p')"})
+up=(${=reach[1]}) right=(${=reach[2]}) left=(${=reach[3]}) down=(${=reach[4]})
+check "dragged up, the header stays on the canvas"    "$([[ -n "$up" ]] && (( up[2] == 0 )) && echo yes)"
+check "dragged right, part of it stays"               "$([[ -n "$right" ]] && (( right[1] > 500 && right[1] <= 1280 - 264 - 110 )) && echo yes)"
+check "dragged left, part of it stays"                "$([[ -n "$left" ]] && (( left[1] + left[3] == 110 )) && echo yes)"
+check "dragged down, the header stays on the canvas"  "$([[ -n "$down" ]] && (( down[2] > 500 && down[2] <= 832 - 110 )) && echo yes)"
+check "it stays where it was dropped (${reach[4]:-none} -> ${reach[5]:-none})" "$([[ -n "${reach[4]}" && "${reach[4]}" == "${reach[5]}" ]] && echo yes)"
+
+fix=$ROOT/reachrolled; mkdir -p $fix
+out=$(run $fix "wait,toggleCollapse,frames,move:0x5000,frames,resizeWindow:1280x700,resizeWindow:1280x832,frames" --cwd $HOME)
+rolled=(${(f)"$(print -r -- "$out" | grep 'frame: #1' | sed -nE 's/.* frame=\{\{(-?[0-9]+), (-?[0-9]+)\}, \{([0-9]+), ([0-9]+)\}\}.*/\2 \4/p')"})
+before=(${=rolled[1]}) after=(${=rolled[2]})
+check "a rolled-up terminal stays rolled up when dragged" "$([[ -n "$after" && "${before[2]}" == "${after[2]}" ]] && echo yes)"
+check "and stays where it was dropped (${rolled[2]:-none} -> ${rolled[3]:-none})" "$([[ -n "${rolled[2]}" && "${rolled[2]}" == "${rolled[3]}" ]] && echo yes)"
+
 print "\n== translucency and blur are actually configured"
 fix=$ROOT/glass; mkdir -p $fix
 out=$(run $fix "wait" --cwd $HOME)

@@ -16,6 +16,7 @@ app: build
 	@rm -rf "$(APP)"
 	@mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
 	@cp "$(BIN_PATH)/$(APP_NAME)" "$(APP)/Contents/MacOS/$(APP_NAME)"
+	@scripts/stamp-sdk.sh "$(APP)/Contents/MacOS/$(APP_NAME)"
 	@cp Resources/Info.plist "$(APP)/Contents/Info.plist"
 	@if [ -f Resources/AppIcon.icns ]; then cp Resources/AppIcon.icns "$(APP)/Contents/Resources/"; fi
 	@for b in "$(BIN_PATH)"/*.bundle; do [ -d "$$b" ] && cp -R "$$b" "$(APP)/Contents/Resources/" || true; done
